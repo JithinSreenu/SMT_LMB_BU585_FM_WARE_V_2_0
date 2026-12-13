@@ -1,0 +1,14 @@
+# STM32CubeIDE Build Outputs (machine-specific paths — generated locally on Build)
+Debug/
+Release/
+.build_tmp/
+*.o
+*.d
+*.su
+*.cyclo
+*.elf
+*.bin
+*.hex
+*.map
+*.list
+.metadata/
