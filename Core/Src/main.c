@@ -38,19 +38,6 @@
 
 /* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
-/* Terminal state machine — guides the user through multi-step data entry
-   for force, moment, knee angle, valve, battery, state, and fault code. */
-typedef enum
-{
-  MODE_COMMAND = 0,
-  MODE_WAIT_FORCE,
-  MODE_WAIT_MOMENT,
-  MODE_WAIT_KNEE,
-  MODE_WAIT_VALVE,
-  MODE_WAIT_BATT,
-  MODE_WAIT_STATE,
-  MODE_WAIT_FAULT
-} TerminalMode_t;
 /* USER CODE END PTD */
 
 /* Private define ------------------------------------------------------------*/
@@ -73,7 +60,6 @@ uint8_t rx_byte;                            /* Single byte received from UART IS
 extern osMessageQueueId_t uartRxQueueHandle;/* Queue feeding received bytes to task   */
 
 /* ---- CLI terminal ---- */
-static TerminalMode_t termMode = MODE_COMMAND;/* Current multi-step entry mode         */
 static uint8_t txBusy = 0;                  /* DMA TX busy flag                        */
 uint8_t txFrame[64];                        /* Shared TX buffer for DMA and packet     */
 
@@ -97,15 +83,6 @@ void UART_SendString(const char *s);
 /* ---- CLI command processing ---- */
 void ProcessCommand(char *cmd);
 static void PrintPrompt(void);
-static void PrintCurrentTelemetry(void);
-
-/* ---- LED control ---- */
-static void LED_Red_On(void);
-static void LED_Red_Off(void);
-static void LED_Green_On(void);
-static void LED_Green_Off(void);
-static void LED_All_On(void);
-static void LED_All_Off(void);
 
 /* ---- String utilities ---- */
 static void StringToLower(char *s);
@@ -310,41 +287,6 @@ void UART_SendString(const char *s)
 }
 
 /* ========================================================================== */
-/* LED control helpers — active-low (GPIO_PIN_RESET = ON)                    */
-/* ========================================================================== */
-static void LED_Red_On(void)
-{
-  HAL_GPIO_WritePin(LED_RED_GPIO_Port, LED_RED_Pin, GPIO_PIN_RESET);
-}
-
-static void LED_Red_Off(void)
-{
-  HAL_GPIO_WritePin(LED_RED_GPIO_Port, LED_RED_Pin, GPIO_PIN_SET);
-}
-
-static void LED_Green_On(void)
-{
-  HAL_GPIO_WritePin(LED_GREEN_GPIO_Port, LED_GREEN_Pin, GPIO_PIN_RESET);
-}
-
-static void LED_Green_Off(void)
-{
-  HAL_GPIO_WritePin(LED_GREEN_GPIO_Port, LED_GREEN_Pin, GPIO_PIN_SET);
-}
-
-static void LED_All_On(void)
-{
-  LED_Red_On();
-  LED_Green_On();
-}
-
-static void LED_All_Off(void)
-{
-  LED_Red_Off();
-  LED_Green_Off();
-}
-
-/* ========================================================================== */
 /* String utility — convert in-place to lowercase                            */
 /* ========================================================================== */
 static void StringToLower(char *s)
@@ -370,327 +312,16 @@ static void PrintPrompt(void)
 /* ========================================================================== */
 void ProcessCommand(char *cmd)
 {
-  char msg[160];
-
-  /* ---- Multi-step data entry: force ---- */
-  if (termMode == MODE_WAIT_FORCE)
+  if (cmd == NULL || *cmd == '\0')
   {
-    if (IsFloatString(cmd))
-    {
-      g_values.force_N = strtof(cmd, NULL);
-      UART_SendString("Enter moment (Nm):\r\n");
-      termMode = MODE_WAIT_MOMENT;
-    }
-    else
-    {
-      UART_SendString("Invalid force. Enter force (N):\r\n");
-    }
-    return;
-  }
-
-  /* ---- Multi-step data entry: moment ---- */
-  if (termMode == MODE_WAIT_MOMENT)
-  {
-    if (IsFloatString(cmd))
-    {
-      g_values.moment_Nm = strtof(cmd, NULL);
-      UART_SendString("Enter knee angle (deg):\r\n");
-      termMode = MODE_WAIT_KNEE;
-    }
-    else
-    {
-      UART_SendString("Invalid moment. Enter moment (Nm):\r\n");
-    }
-    return;
-  }
-
-  /* ---- Multi-step data entry: knee angle ---- */
-  if (termMode == MODE_WAIT_KNEE)
-  {
-    if (IsFloatString(cmd))
-    {
-      g_values.kneeAngle_deg = strtof(cmd, NULL);
-      UART_SendString("Enter valve position (%):\r\n");
-      termMode = MODE_WAIT_VALVE;
-    }
-    else
-    {
-      UART_SendString("Invalid knee angle. Enter knee angle (deg):\r\n");
-    }
-    return;
-  }
-
-  /* ---- Multi-step data entry: valve position ---- */
-  if (termMode == MODE_WAIT_VALVE)
-  {
-    if (IsFloatString(cmd))
-    {
-      g_values.valvePosition_percent = strtof(cmd, NULL);
-      UART_SendString("Enter battery voltage (V):\r\n");
-      termMode = MODE_WAIT_BATT;
-    }
-    else
-    {
-      UART_SendString("Invalid valve position. Enter valve position (%):\r\n");
-    }
-    return;
-  }
-
-  /* ---- Multi-step data entry: battery voltage ---- */
-  if (termMode == MODE_WAIT_BATT)
-  {
-    if (IsFloatString(cmd))
-    {
-      g_values.batteryVoltage_V = strtof(cmd, NULL);
-      UART_SendString("Enter system state:\r\n");
-      termMode = MODE_WAIT_STATE;
-    }
-    else
-    {
-      UART_SendString("Invalid battery voltage. Enter battery voltage (V):\r\n");
-    }
-    return;
-  }
-
-  /* ---- Multi-step data entry: system state ---- */
-  if (termMode == MODE_WAIT_STATE)
-  {
-    if (IsIntString(cmd))
-    {
-      int v = atoi(cmd);
-      if (v < 0 || v > 255)
-      {
-        UART_SendString("Invalid system state range. Enter 0..255:\r\n");
-      }
-      else
-      {
-        g_values.systemState = (uint8_t)v;
-        UART_SendString("Enter fault code:\r\n");
-        termMode = MODE_WAIT_FAULT;
-      }
-    }
-    else
-    {
-      UART_SendString("Invalid system state. Enter system state:\r\n");
-    }
-    return;
-  }
-
-  /* ---- Multi-step data entry: fault code (final step) ---- */
-  if (termMode == MODE_WAIT_FAULT)
-  {
-    if (IsIntString(cmd))
-    {
-      long v = atol(cmd);
-      if (v < 0 || v > 65535)
-      {
-        UART_SendString("Invalid fault code range. Enter 0..65535:\r\n");
-      }
-      else
-      {
-        g_values.faultCode = (uint16_t)v;
-        UART_SendString("Telemetry updated:\r\n");
-        PrintCurrentTelemetry();
-        termMode = MODE_COMMAND;
-        PrintPrompt();
-      }
-    }
-    else
-    {
-      UART_SendString("Invalid fault code. Enter fault code:\r\n");
-    }
-    return;
-  }
-
-  /* ---- If not in command mode, block other commands ---- */
-  if (termMode != MODE_COMMAND)
-  {
-    UART_SendString("Finish current data entry first.\r\n");
+    PrintPrompt();
     return;
   }
 
   StringToLower(cmd);
 
-  /* ============= LED commands ============= */
-  if (strcmp(cmd, "red on") == 0)
-  {
-    LED_Red_On();
-    UART_SendString("Red LED ON\r\n");
-  }
-  else if (strcmp(cmd, "red off") == 0)
-  {
-    LED_Red_Off();
-    UART_SendString("Red LED OFF\r\n");
-  }
-  else if (strcmp(cmd, "green on") == 0)
-  {
-    LED_Green_On();
-    UART_SendString("Green LED ON\r\n");
-  }
-  else if (strcmp(cmd, "green off") == 0)
-  {
-    LED_Green_Off();
-    UART_SendString("Green LED OFF\r\n");
-  }
-  else if (strcmp(cmd, "all on") == 0)
-  {
-    LED_All_On();
-    UART_SendString("All LEDs ON\r\n");
-  }
-  else if (strcmp(cmd, "all off") == 0)
-  {
-    LED_All_Off();
-    UART_SendString("All LEDs OFF\r\n");
-  }
-  /* ============= Status command ============= */
-  else if (strcmp(cmd, "status") == 0)
-  {
-    GPIO_PinState red = HAL_GPIO_ReadPin(LED_RED_GPIO_Port, LED_RED_Pin);
-    GPIO_PinState green = HAL_GPIO_ReadPin(LED_GREEN_GPIO_Port, LED_GREEN_Pin);
-
-    strcpy(msg, "RED:");
-    UART_SendString(msg);
-    UART_SendString((red == GPIO_PIN_RESET) ? "ON" : "OFF");
-    UART_SendString(" GREEN:");
-    UART_SendString((green == GPIO_PIN_RESET) ? "ON" : "OFF");
-    UART_SendString("\r\n");
-  }
-  /* ============= Data-entry mode ============= */
-  else if (strcmp(cmd, "data") == 0)
-  {
-    UART_SendString("Enter force (N):\r\n");
-    termMode = MODE_WAIT_FORCE;
-  }
-  /* ============= Show current telemetry ============= */
-  else if (strcmp(cmd, "show") == 0)
-  {
-    PrintCurrentTelemetry();
-  }
-  /* ============= CRC debug ============= */
-  else if (strcmp(cmd, "crc") == 0)
-  {
-    uint16_t len;
-    uint16_t crc16;
-    uint32_t i;
-    char line[160];
-    char one[8];
-
-    SmartProtocol_BuildPacket(txFrame, &len, g_sequence, &g_values);
-
-    crc16 =  (uint16_t)txFrame[23]
-           | ((uint16_t)txFrame[24] << 8);
-
-    sprintf(line, "SEQ=%u LEN=%u CRC16=0x%04X\r\n", g_sequence, len, crc16);
-    UART_SendString(line);
-
-    UART_SendString("FRAME: ");
-    for (i = 0; i < len; i++)
-    {
-      sprintf(one, "%02X ", txFrame[i]);
-      UART_SendString(one);
-    }
-    UART_SendString("\r\n");
-  }
-  /* ============= DMA test ============= */
-  else if (strcmp(cmd, "dmatest") == 0)
-  {
-    strcpy((char *)txFrame, "DMA TX OK\r\n");
-
-    if (UART_SendDMA(txFrame, strlen((char *)txFrame)) == HAL_BUSY)
-    {
-      UART_SendString("TX busy\r\n");
-    }
-  }
-  /* ============= Set force ============= */
-  else if (strncmp(cmd, "set force ", 10) == 0)
-  {
-    g_values.force_N = strtof(&cmd[10], NULL);
-    UART_SendString("Force updated\r\n");
-  }
-  /* ============= Set moment ============= */
-  else if (strncmp(cmd, "set moment ", 11) == 0)
-  {
-    g_values.moment_Nm = strtof(&cmd[11], NULL);
-    UART_SendString("Moment updated\r\n");
-  }
-  /* ============= Set knee angle ============= */
-  else if (strncmp(cmd, "set knee ", 9) == 0)
-  {
-    g_values.kneeAngle_deg = strtof(&cmd[9], NULL);
-    UART_SendString("Knee angle updated\r\n");
-  }
-  /* ============= Set valve position ============= */
-  else if (strncmp(cmd, "set valve ", 10) == 0)
-  {
-    g_values.valvePosition_percent = strtof(&cmd[10], NULL);
-    UART_SendString("Valve position updated\r\n");
-  }
-  /* ============= Set battery voltage ============= */
-  else if (strncmp(cmd, "set batt ", 9) == 0)
-  {
-    g_values.batteryVoltage_V = strtof(&cmd[9], NULL);
-    UART_SendString("Battery voltage updated\r\n");
-  }
-  /* ============= Set system state (0-255) ============= */
-  else if (strncmp(cmd, "set state ", 10) == 0)
-  {
-    if (IsIntString(&cmd[10]))
-    {
-      int v = atoi(&cmd[10]);
-      if (v >= 0 && v <= 255)
-      {
-        g_values.systemState = (uint8_t)v;
-        UART_SendString("System state updated\r\n");
-      }
-      else
-      {
-        UART_SendString("State must be 0..255\r\n");
-      }
-    }
-    else
-    {
-      UART_SendString("Invalid state value\r\n");
-    }
-  }
-  /* ============= Set fault code (0-65535) ============= */
-  else if (strncmp(cmd, "set fault ", 10) == 0)
-  {
-    if (IsIntString(&cmd[10]))
-    {
-      long v = atol(&cmd[10]);
-      if (v >= 0 && v <= 65535)
-      {
-        g_values.faultCode = (uint16_t)v;
-        UART_SendString("Fault code updated\r\n");
-      }
-      else
-      {
-        UART_SendString("Fault must be 0..65535\r\n");
-      }
-    }
-    else
-    {
-      UART_SendString("Invalid fault value\r\n");
-    }
-  }
-  /* ============= Send smart-protocol packet ============= */
-  else if (strcmp(cmd, "smart") == 0)
-  {
-    uint16_t len;
-
-    SmartProtocol_BuildPacket(txFrame, &len, g_sequence, &g_values);
-
-    if (UART_SendDMA(txFrame, len) == HAL_BUSY)
-    {
-      UART_SendString("TX busy\r\n");
-    }
-    else
-    {
-      g_sequence++;
-    }
-  }
   /* ============= Per-channel sensor diagnostics ============= */
-  else if (strcmp(cmd, "sensors") == 0)
+  if (strcmp(cmd, "sensors") == 0)
   {
     ADC_SensorStatus();
   }
@@ -1097,22 +728,68 @@ void ProcessCommand(char *cmd)
   {
     float v = atof(cmd + 12); SM_SetKneePreSwingMax2(v); UART_SendString("Knee pre-swing max (alt) set\r\n");
   }
-  /* ============= Slave: status, dual cmd & ASCII tunnel ==================== */
-  else if (strcmp(cmd, "slave") == 0)
+  /* ============= Slave: link diagnostics, round-trip test & tunnel ============ */
+  else if (strcmp(cmd, "slave") == 0 || strcmp(cmd, "dmc link") == 0 ||
+           strcmp(cmd, "dmc link status") == 0 || strcmp(cmd, "dmc diag") == 0)
   {
-    uint8_t s = SLAVE_GetLastSentState();
-    char line[80];
-    if (s == SM_STATE_STANCE)
-      sprintf(line, "Last sent to slave: STANCE (1) [USART3]\r\n");
-    else if (s == SM_STATE_SWING)
-      sprintf(line, "Last sent to slave: SWING (0) [USART3]\r\n");
-    else
-      sprintf(line, "Nothing sent to slave yet [USART3]\r\n");
+    SlaveCommStats_t st;
+    SLAVE_GetStats(&st);
+    uint32_t now = HAL_GetTick();
+    uint32_t age_ms = (st.rx_frames > 0U) ? (now - st.last_rx_tick) : 0U;
+    const char *stateStr = (st.rx_frames == 0U) ? "OFFLINE (No RX frames yet)" :
+                           ((age_ms <= 250U) ? "ONLINE" : "STALE");
+    uint8_t ls = SLAVE_GetLastSentState();
+    const char *lastSt = (ls == SM_STATE_STANCE) ? "STANCE(1)" :
+                         ((ls == SM_STATE_SWING) ? "SWING(0)" : "NONE");
+    char line[256];
+    sprintf(line,
+            "DMC Link: %s | Port=USART3 (PD8 TX/D1 -> DMC TP305 PG10, PD9 RX/D0 <- DMC TP304 PB6 @ 115200)\r\n"
+            "  RX=%lu TX=%lu CRC_Err=%lu BadLen=%lu UART_Err=%lu LastRX=%lums Stream=%s LastCmd=%s\r\n",
+            stateStr,
+            (unsigned long)st.rx_frames, (unsigned long)st.tx_frames,
+            (unsigned long)st.crc_errors, (unsigned long)st.bad_len_drops,
+            (unsigned long)st.uart_errors, (unsigned long)age_ms,
+            g_dmcStreamEnabled ? "ON" : "OFF", lastSt);
     UART_SendString(line);
   }
-  else if (strcmp(cmd, "dmc link") == 0 || strcmp(cmd, "dmc link status") == 0)
+  else if (strcmp(cmd, "dmc ping") == 0 || strcmp(cmd, "dmc test") == 0)
   {
-    UART_SendString("DMC link: USART3 (PD8/PD9 @ 115200)\r\n");
+    SlaveCommStats_t before, after;
+    SLAVE_GetStats(&before);
+    (void)SLAVE_TunnelDrainCount();
+    SLAVE_SendTunnelCmd("GET_BOARD");
+    uint32_t t0 = HAL_GetTick();
+    uint32_t got_tunnel = 0U;
+    while ((HAL_GetTick() - t0) < 120U)
+    {
+      got_tunnel += SLAVE_TunnelDrainCount();
+      SLAVE_GetStats(&after);
+      if (got_tunnel > 0U && after.rx_frames > before.rx_frames)
+        break;
+      osDelay(5);
+    }
+    got_tunnel += SLAVE_TunnelDrainCount();
+    SLAVE_GetStats(&after);
+    uint32_t rtt = HAL_GetTick() - t0;
+    uint32_t drx = after.rx_frames - before.rx_frames;
+    char line[224];
+    if (got_tunnel > 0U || drx > 0U)
+    {
+      sprintf(line, "DMC PING PASS: RTT=%lums (+%lu RX frames, tunnelBytes=%lu) on USART3 (PD8/PD9)\r\n",
+              (unsigned long)rtt, (unsigned long)drx, (unsigned long)got_tunnel);
+      UART_SendString(line);
+    }
+    else
+    {
+      sprintf(line, "DMC PING FAIL: No reply in 120ms (Total RX=%lu CRC_Err=%lu). Verify PD8->DMC TP305(PG10), PD9<-DMC TP304(PB6), Common GND.\r\n",
+              (unsigned long)after.rx_frames, (unsigned long)after.crc_errors);
+      UART_SendString(line);
+    }
+  }
+  else if (strcmp(cmd, "dmc reset") == 0)
+  {
+    SLAVE_ResetStats();
+    UART_SendString("DMC link statistics reset\r\n");
   }
   else if (strcmp(cmd, "dmc stream on") == 0)
   {
@@ -1174,8 +851,8 @@ void ProcessCommand(char *cmd)
   else if (strcmp(cmd, "demo on") == 0)
   {
     extern osTimerId_t demoStreamTimerHandle;
-    osTimerStart(demoStreamTimerHandle, 10);
-    UART_SendString("Demo stream ON (100 Hz)\r\n");
+    osTimerStart(demoStreamTimerHandle, 1);
+    UART_SendString("Control/Telemetry timer ON (1 kHz / 100 Hz)\r\n");
   }
   else if (strcmp(cmd, "demo off") == 0)
   {
@@ -1283,12 +960,32 @@ void ProcessCommand(char *cmd)
             (g_mode == MODE_REAL) ? "REAL" : "DEMO");
     UART_SendString(line);
   }
+  else if (strcmp(cmd, "batt") == 0)
+  {
+    ADC_Poll();
+    float vbat = (g_mode == MODE_REAL) ? ADC_GetBattery_V() : g_values.batteryVoltage_V;
+    UART_SendString("Battery: ");
+    UART_SendFloat2(vbat);
+    UART_SendString(" V [PA7/A4]\r\n");
+  }
+  else if (strcmp(cmd, "imu") == 0)
+  {
+    UART_SendString("IMU (BMI323): not populated on B-U585I-IOT02A (active on EM04 Master PCB SPI2)\r\n");
+  }
+  else if (strcmp(cmd, "ble status") == 0)
+  {
+    UART_SendString("BLE (STM32WB1MM): inactive on B-U585I-IOT02A (active on EM04 Master PCB UART5/USART1)\r\n");
+  }
+  else if (strcmp(cmd, "beep") == 0)
+  {
+    UART_SendString("Buzzer: not populated on B-U585I-IOT02A (active on EM04 Master PCB PE5)\r\n");
+  }
   /* ============= Help (developer-key gated) ============= */
 else if (strncmp(cmd, "help ", 5) == 0)
     {
       if (strcmp(&cmd[5], HELP_PASSWORD) == 0)
       {
-      UART_SendString("Commands: red on, red off, green on, green off, all on, all off, status, show, data, crc, dmatest, sensors, adc, adc debug, set force x, set moment x, set knee x, set valve x, set batt x, set state x, set fault x, smart, set cycles N, set lmode N, set arm x, set stance x, set stmax x, set swmin x, set swmax x, set psmin x, set psmax x, set lomin x, set lomax x, set msmin x, set msmax x, set sinput N, set mmode N, set kswmin x, set kswmax x, set kpsmin x, set kpsmax x, set klo_min x, set klo_max x, set kmsmin x, set kmsmax x, set ktermmin x, set ktermmax x, set kpremin x, set kpremax x, sm, slave, dmc stream on|off, dmc status, dmc dual c1 c2, dmc <cmd>, dmc link, knee dual <0|1>, board, halt on, halt off, halt, demo on, demo off, mode demo, mode real, get thresholds, get coefficients, crypto status, crypto on, crypto off, crypto hello, set key <64hex>, reboot, help\r\n");
+      UART_SendString("Commands: board, sensors, batt, imu, ble status, beep, adc, adc debug, sm, slave, dmc link, dmc diag, dmc ping, dmc test, dmc reset, dmc status, dmc stream on|off, dmc dual <c1> <c2>, dmc <cmd>, knee dual <0|1>, demo on|off, mode demo|real, halt on|off|halt, get thresholds, get coefficients, set cycles|lmode|arm|stance|stmax|swmin|swmax|psmin|psmax|lomin|lomax|msmin|msmax|sinput|mmode|k*, crypto status|on|off|hello, set key <64hex>, reboot, help\r\n");
       }
       else
       {
@@ -1305,10 +1002,7 @@ else if (strncmp(cmd, "help ", 5) == 0)
     UART_SendString("Unknown command\r\n");
   }
 
-  if (termMode == MODE_COMMAND)
-  {
-    PrintPrompt();
-  }
+  PrintPrompt();
 }
 
 
@@ -1416,41 +1110,6 @@ void UART_SendFloat2(float value)
   }
 
   UART_SendUint(fracPart);
-}
-
-/* ========================================================================== */
-/* PrintCurrentTelemetry — send all telemetry values as labelled text over   */
-/* UART. Called by the "show" CLI command and after data entry completes.     */
-/* ========================================================================== */
-static void PrintCurrentTelemetry(void)
-{
-  UART_SendString("FORCE=");
-  UART_SendFloat2(g_values.force_N);
-  UART_SendString(" N ");
-
-  UART_SendString("MOMENT=");
-  UART_SendFloat2(g_values.moment_Nm);
-  UART_SendString(" Nm ");
-
-  UART_SendString("KNEE=");
-  UART_SendFloat2(g_values.kneeAngle_deg);
-  UART_SendString(" deg ");
-
-  UART_SendString("VALVE=");
-  UART_SendFloat2(g_values.valvePosition_percent);
-  UART_SendString(" % ");
-
-  UART_SendString("BATT=");
-  UART_SendFloat2(g_values.batteryVoltage_V);
-  UART_SendString(" V ");
-
-  UART_SendString("STATE=");
-  UART_SendUint(g_values.systemState);
-  UART_SendString(" ");
-
-  UART_SendString("FAULT=");
-  UART_SendUint(g_values.faultCode);
-  UART_SendString("\r\n");
 }
 
 /* ========================================================================== */

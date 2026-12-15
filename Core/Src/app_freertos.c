@@ -458,6 +458,13 @@ void vApplicationTickHook(void)
 
   /* ========== 1 kHz services: USART3 DMC recovery + decimation ============== */
   static uint16_t s_telem_div = 0;
+  static uint8_t  s_prev_mode = MODE_REAL;
+  if (g_mode == MODE_REAL && s_prev_mode != MODE_REAL)
+  {
+    /* Force immediate SWING/STANCE resync when returning from DEMO -> REAL */
+    g_lastSentState = 0xFF;
+  }
+  s_prev_mode = g_mode;
   SLAVE_RxService();
 
   /* ========== MODE_REAL -- ADC sensor data @ 1 kHz ========================= */
@@ -542,6 +549,36 @@ void vApplicationTickHook(void)
     g_values.batteryVoltage_V = 4.20f - (t * 0.0002f);
 
     g_values.faultCode = 0;
+
+    /* Command the Slave DMC continuously during MODE_DEMO (zero effect on MODE_REAL).
+       Sends SWING/STANCE state transitions + 20 Hz smooth prosthetic gait dual setpoints. */
+    {
+      static uint8_t s_demo_dmc_div = 0U;
+      uint8_t slave_state = (g_values.systemState > 0U) ? 1U : 0U;
+      if (slave_state != g_lastSentState)
+      {
+        g_lastSentState = slave_state;
+        SLAVE_SendState(slave_state);
+      }
+      else if (++s_demo_dmc_div >= 5U)
+      {
+        float demo_c1 = 0.0f, demo_c2 = 0.0f;
+        s_demo_dmc_div = 0U;
+        if (phase < 0.60f)
+        {
+          float s = sinf((phase / 0.60f) * 3.14159265f);
+          demo_c1 = 10.0f + 35.0f * s;
+          demo_c2 = 5.0f  + 12.0f * s;
+        }
+        else
+        {
+          float sw = sinf(((phase - 0.60f) / 0.40f) * 3.14159265f);
+          demo_c1 = 55.0f * sw;
+          demo_c2 = 15.0f * sw;
+        }
+        SLAVE_SendDualCmd(demo_c1, demo_c2);
+      }
+    }
   }
 
   /* ========== Threshold check ========== */

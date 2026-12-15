@@ -51,11 +51,23 @@ extern volatile uint8_t  g_slaveLinkError;
 extern volatile uint8_t  g_dmcStreamEnabled;
 extern SlaveExtStatus_t  g_slaveExt;
 
+typedef struct {
+    uint32_t tx_frames;
+    uint32_t rx_frames;
+    uint32_t crc_errors;
+    uint32_t bad_len_drops;
+    uint32_t uart_errors;
+    uint32_t last_rx_tick;
+} SlaveCommStats_t;
+
 /* ========================================================================== */
 /* PUBLIC API                                                                 */
 /* ========================================================================== */
 void    SLAVE_Init(void);
 uint8_t SLAVE_GetLinkMode(void);
+void    SLAVE_GetStats(SlaveCommStats_t *out);
+void    SLAVE_ResetStats(void);
+uint32_t SLAVE_TunnelDrainCount(void);
 void    SLAVE_RxService(void);
 void    SLAVE_TunnelDrain(void);
 void    SLAVE_Send(uint8_t *data, uint16_t len);

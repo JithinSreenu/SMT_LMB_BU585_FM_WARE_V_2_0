@@ -18,6 +18,7 @@ volatile uint8_t  g_dmcStreamEnabled = 0;
 static   uint8_t  g_slaveLastSentState = 0xFF;
 
 SlaveExtStatus_t  g_slaveExt = {0};
+static SlaveCommStats_t s_stats = {0};
 
 static uint8_t slave_rx_dma_buf[SLAVE_DMA_RX_BUF_SIZE];
 
@@ -122,7 +123,12 @@ static void SLAVE_ParseFrame(const uint8_t *frame, uint16_t len)
     uint16_t crc_rx   = (uint16_t)frame[3U + plen] | ((uint16_t)frame[4U + plen] << 8);
     uint16_t crc_calc = slave_crc16(frame, (uint16_t)(3U + plen));
     if (crc_rx != crc_calc)
+    {
+        s_stats.crc_errors++;
         return;
+    }
+    s_stats.rx_frames++;
+    s_stats.last_rx_tick = HAL_GetTick();
 
     if (type == SLAVE_TYPE_SPOOL && plen == SLAVE_PAYLOAD_LEN)
     {
@@ -175,7 +181,10 @@ void SLAVE_RxChunk(uint8_t *data, uint16_t size)
         {
             carry[carry_len++] = data[i++];
             if (carry_len == 3U && carry[2] > (SLAVE_CARRY_MAX - 6U))
+            {
+                s_stats.bad_len_drops++;
                 carry_len = 0U;
+            }
         }
         else
         {
@@ -215,6 +224,7 @@ void SLAVE_RxService(void)
 {
     if (g_slaveLinkError)
     {
+        s_stats.uart_errors++;
         if (HAL_UARTEx_ReceiveToIdle_DMA(&huart3, slave_rx_dma_buf,
                                          SLAVE_DMA_RX_BUF_SIZE) == HAL_OK)
         {
@@ -223,8 +233,19 @@ void SLAVE_RxService(void)
     }
 }
 
-void SLAVE_TunnelDrain(void)
+void SLAVE_GetStats(SlaveCommStats_t *out)
 {
+    if (out != NULL) *out = s_stats;
+}
+
+void SLAVE_ResetStats(void)
+{
+    memset(&s_stats, 0, sizeof(s_stats));
+}
+
+uint32_t SLAVE_TunnelDrainCount(void)
+{
+    uint32_t drained = 0U;
     static char line[256];
     static uint16_t idx = 0;
 
@@ -232,6 +253,7 @@ void SLAVE_TunnelDrain(void)
     {
         char c = s_tunnel_ring[s_ring_tail];
         s_ring_tail = (uint16_t)((s_ring_tail + 1U) % SLAVE_TUNNEL_RING_SIZE);
+        drained++;
         if (idx < (sizeof(line) - 2U))
             line[idx++] = c;
 
@@ -242,6 +264,12 @@ void SLAVE_TunnelDrain(void)
             idx = 0U;
         }
     }
+    return drained;
+}
+
+void SLAVE_TunnelDrain(void)
+{
+    (void)SLAVE_TunnelDrainCount();
 }
 
 void SLAVE_Init(void)
@@ -264,7 +292,8 @@ static void slave_send_bytes(const uint8_t *data, uint16_t len, uint8_t wait_if_
         if (!wait_if_busy || (HAL_GetTick() - t0) > 15U) return;
     }
     memcpy(s_uart_tx, data, len);
-    HAL_UART_Transmit_DMA(&huart3, s_uart_tx, len);
+    if (HAL_UART_Transmit_DMA(&huart3, s_uart_tx, len) == HAL_OK)
+        s_stats.tx_frames++;
 }
 
 void SLAVE_Send(uint8_t *data, uint16_t len)
