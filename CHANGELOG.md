@@ -7,6 +7,24 @@ Format: date + time in local time (UTC+05:30), author: development session.
 
 ---
 
+## [2026-12-15] — CLI Cleanup, Master↔Slave Diagnostics (`dmc diag`/`dmc ping`) & `MODE_DEMO` Slave Drive
+
+### Changes
+1. **`Core/Inc/slave_comm.h` & `Core/Src/slave_comm.c`:** Added `SlaveCommStats_t` (`tx_frames`, `rx_frames`, `crc_errors`, `bad_len_drops`, `uart_errors`, `last_rx_tick`), `SLAVE_GetStats()`, `SLAVE_ResetStats()`, and `SLAVE_TunnelDrainCount()`.
+2. **`Core/Src/main.c`:**
+   - Removed unused early bring-up commands (`data` `MODE_WAIT_*` wizard, `red/green/all on/off`, `status`, `show`, `crc`, `dmatest`, `smart`, `set force/moment/knee/valve/batt/state/fault`) and unused static helpers.
+   - Added Master ↔ Slave communication diagnostics: `dmc diag`, `dmc ping` / `dmc test` (active `GET_BOARD` round-trip test with RTT measurement), `dmc reset`, and updated `slave` / `dmc link`.
+   - Added `batt`, `imu`, `ble status`, and `beep` handlers so Telemetry Studio v1.4.6 quick buttons respond cleanly on both testbed and production boards.
+   - Fixed `demo on` timer period back to `1 ms` (1 kHz loop / 100 Hz telemetry).
+3. **`Core/Src/app_freertos.c`:**
+   - Updated `MODE_DEMO` (`g_mode != MODE_REAL`) to drive the Slave DMC via `SLAVE_SendState()` + 20 Hz smooth `SLAVE_SendDualCmd()`, while keeping `MODE_REAL` completely untouched (with automatic `g_lastSentState = 0xFF` resync on `DEMO -> REAL`).
+4. **Documentation:** Added comprehensive beginner-to-engineer [`USER_MANUAL.md`](USER_MANUAL.md) and updated [`README.md`](README.md).
+
+### Verification
+- `make clean; make -j8 all` (`Debug/`): **0 errors, 0 warnings** (`text=130028`, `data=696`, `bss=28712`).
+
+---
+
 ## [2026-12-13] — Production Master Function Port + Crypto Hello DMA Fix (`B-U585I-IOT02A` Testbed)
 
 ### Summary

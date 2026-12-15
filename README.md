@@ -1,69 +1,72 @@
-# STM32B-U585IIOTA02_IDEAL — Prosthetic Knee Telemetry & Master Testbed Firmware
+# STM32B-U585IIOTA02_IDEAL — `B-U585I-IOT02A` Master Testbed Firmware
 
-> **Author:** Jithin Sreenu
-
-Firmware for an **STM32U585 (Cortex-M33)** prosthetic knee telemetry and control system running on the ST **B-U585I-IOT02A Discovery kit**. Runs the **production Master (`STM32_MASTER_CONTROLLER`) functional stack** (1 kHz gait control loop, multi-packet Slave protocol, dual-motor commands, ASCII tunnel, AES-256-GCM encryption, and Unified GUI `0xAA 0x57` DMC stream) while keeping all **B-U585I-IOT02A pins and UART ports** unchanged.
-
-- **MCU:** STM32U585AII6Q, 160 MHz, 768 KB SRAM, 2 MB Dual-Bank Flash
-- **Board:** ST B-U585I-IOT02A (UM2839)
-- **RTOS:** FreeRTOS (CMSIS-RTOS2), 1 ms tick (`demoStreamTimer` @ 1 kHz)
-- **Toolchain:** STM32CubeIDE (`arm-none-eabi-gcc`, Makefile build in `Debug/`)
+> **Author:** Jithin Sreenu  
+> **Hardware Target:** ST **B-U585I-IOT02A Discovery Kit** (`STM32U585AII6`, 160 MHz Cortex-M33)  
+> **Repository:** https://github.com/JithinSreenu/SMT_LMB_BU585_FM_WARE_V_2_0
 
 ---
 
-## Quick start (3 steps)
+## Ecosystem Repositories & Downloads
 
-1. **Power & Connect:** Plug ST-LINK USB for power + flashing + USART1 Virtual COM console (**115200-8N1**, `PA9/PA10`). Connect Slave DMC UART to **USART3** (`PD8 TX / PD9 RX @ 115200-8N1`).
-2. **Flash & Stream:** Telemetry (**25-byte `0xAA 0x55` frames @ 100 Hz**) starts automatically at boot in `MODE_REAL` (live ADC on Arduino header `CN17` `A0–A5`). Without sensors attached, send `mode demo` for a clean 6-phase simulated gait wave, or connect **Prosthetic Telemetry Studio v1.4.0** (Unified mode auto-starts `dmc stream on`).
-3. **Verify:** Send `board`, `sm`, `sensors`, or `crypto status` over the console to inspect live board state.
-
----
-
-## Feature summary
-
-| Feature | Details |
+| Component | Repository / Download |
 |---|---|
-| **Control & Telemetry** | **1 kHz** RTOS control loop (`ADC_Poll` + `SM_Run`), **100 Hz** PC telemetry (`0xAA 0x55`, 25 B plaintext or 31 B AES-256-GCM v2), **20 Hz** interleaved DMC telemetry (`0xAA 0x57`, 25 B) |
-| **ADC (`ADC1` Polling)** | 6 channels on `CN17` `A0–A5` (`PC0`, `PC2`, `PC4`, `PC5`, `PA7`, `PB0`), 12-bit hardware-calibrated, per-channel stuck/flatline diagnostics |
-| **Knee Sensor Mode** | Switchable via CLI (`knee dual 0\|1`): single-ended `A2` (`PC4`, default) or dual `atan2f(A5, A2)` quadrature |
-| **State Machine** | 6-phase clinical gait FSM (`SWING..PRE-SWING`); production defaults `SM_COMBINE_DIRECT` (`lmode 4`) & `SM_MOMENT_DIRECT` (`mmode 3`), switchable at runtime |
-| **Slave Link (`USART3`)** | `PD8 TX / PD9 RX` idle-line DMA; `0xA5` frames: `0x01` spool, `0x02` gait state, `0x03` dual cmd (`dmc dual`), `0x05` ext status, `0x10` bidirectional ASCII tunnel (`dmc <cmd>`) |
-| **Encryption** | Opt-in **AES-256-GCM** (`crypto.c`, 31 B frames + 19 B hello `A5 5A 10`, HW AES with SW fallback, PSK stored on Flash Bank 2 Page 126) |
-| **On-board LEDs** | `PH6` (`LED_RED`) and `PH7` (`LED_GREEN`) active-low (`GPIO_PIN_RESET = ON`) |
+| **`B-U585I-IOT02A` Bench Master (This Repo)** | https://github.com/JithinSreenu/SMT_LMB_BU585_FM_WARE_V_2_0 |
+| **EM04 Production Master (Custom PCB)** | https://github.com/JithinSreenu/Master_Controller_V_0_1 |
+| **EM04 Damper Motor Slave (DMC)** | https://github.com/JithinSreenu/Slave_Motor_Controller_V_0_1 |
+| **Telemetry Studio GUI (`v1.4.6` Source)** | https://github.com/JithinSreenu/Prosthetic_Telemetry_Studio_V1_4_6 |
+| **Windows Installer (`Setup-1.4.6.exe`)** | [Download from Google Drive (Anyone with link)](https://drive.google.com/file/d/1rQvPAMhU9GvRlzMS0y4KPQJzPj4TyuNd/view?usp=drivesdk) |
 
 ---
 
-## Key pin map (`B-U585I-IOT02A`)
+## Purpose
 
-| Function | MCU Pin | Board Connector / Role |
+Runs the full **EM04 Master functional stack** on an off-the-shelf **ST B-U585I-IOT02A** Discovery board so you can test **Telemetry Studio**, **AES-256-GCM encryption**, and a real **EM04 Slave Damper Motor Card (DMC)** before the custom EM04 Master PCB is assembled.
+
+- **PC Console / Telemetry:** ST-LINK Micro-USB (`CN8` -> `USART1` `PA9`/`PA10` @ `115200 8N1`).
+- **Master ↔ Slave Link:** Arduino `D1`/`D0` (`USART3` `PD8` TX / `PD9` RX @ `115200 8N1`) with idle-line DMA, TX/RX/CRC error counters, and round-trip **`dmc ping`** / **`dmc diag`** diagnostics.
+- **`MODE_DEMO` Drives Slave:** Sending **`mode demo`** generates a realistic 1.1 s prosthetic gait telemetry stream to PC **and** sends `SLAVE_SendState()` + 20 Hz smooth dual setpoints (`SLAVE_SendDualCmd`) to the DMC Slave (zero impact on `MODE_REAL`).
+
+---
+
+## Quick Start (3 Steps)
+
+1. **Install Telemetry Studio:** Run [`Prosthetic Telemetry Studio-Setup-1.4.6.exe`](https://drive.google.com/file/d/1rQvPAMhU9GvRlzMS0y4KPQJzPj4TyuNd/view?usp=drivesdk).
+2. **Wire `B-U585I-IOT02A` ↔ EM04 DMC Slave PCB (`3.3 V` logic):**
+   - `B-U585I-IOT02A` **`D1` (`PD8` TX)** ───▶ DMC **`TP305`** (`URX_CANL` = `PG10` RX)
+   - `B-U585I-IOT02A` **`D0` (`PD9` RX)** ◀─── DMC **`TP304`** (`UTX_CANH` = `PB6` TX)
+   - `B-U585I-IOT02A` **`GND`** ─────────── DMC **`TP303`** (`GND`)
+   *(Note: Do NOT wire Arduino `D0/D1` to the `TP205/TP206` VCP pins near ST-LINK on the DMC; those belong to `UART4` standalone PC VCP.)*
+3. **Connect & Verify:**
+   - Plug Micro-USB into **`CN8`** (`ST-LINK`), open Telemetry Studio in **`Unified (Master + Slave)`** mode, connect the COM port (`115200`).
+   - Open **`Serial Monitor`** → click **`Ping Slave`** (`dmc ping`) or **`Slave Link/Diag`** (`dmc diag`) to verify wiring (`DMC PING PASS`).
+   - Click **`Mode Demo`** (`mode demo`) to drive live simulated gait to both Telemetry Studio and the Slave DMC motors; click **`Mode Real`** (`mode real`) to return to `CN17` `A0–A5` ADC sensors.
+
+---
+
+## Key Pin Map (`B-U585I-IOT02A`)
+
+| Function | MCU Pin | Discovery Header / Connector |
 |---|---|---|
 | Force / Load Cell 1 (`ADC1_IN1`) | `PC0` | Arduino `CN17` **A0** |
 | Moment / Load Cell 2 (`ADC1_IN3`) | `PC2` | Arduino `CN17` **A1** |
-| Knee Angle (`ADC1_IN13`) | `PC4` | Arduino `CN17` **A2** |
-| Analog Valve Backup (`ADC1_IN14`) | `PC5` | Arduino `CN17` **A3** (used if `USART3` slave stale) |
-| Battery Sense (`ADC1_IN12`) | `PA7` | Arduino `CN17` **A4** |
-| Extra / Dual-Knee B (`ADC1_IN15`) | `PB0` | Arduino `CN17` **A5** (`atan2f` ch B when `knee dual 1`) |
-| PC Console / Telemetry (`USART1`) | `PA9` TX / `PA10` RX | ST-LINK VCP / header @ 115200-8N1 |
-| Slave DMC Link (`USART3`) | `PD8` TX / `PD9` RX | Inter-board UART @ 115200-8N1 |
-| Status LEDs | `PH6` RED / `PH7` GREEN | Active-low (`GPIO_PIN_RESET = ON`) |
+| Knee Angle (`ADC1_IN13`) | `PC4` | Arduino `CN17` **A2** (`knee dual 1` adds `A5`) |
+| Analog Valve Backup (`ADC1_IN14`) | `PC5` | Arduino `CN17` **A3** |
+| Battery Sense (`ADC1_IN12`) | `PA7` | Arduino `CN17` **A4** (`3.3k/8.2k` divider, max `3.3 V` at pin) |
+| Extra / Dual-Knee B (`ADC1_IN15`) | `PB0` | Arduino `CN17` **A5** |
+| PC Telemetry / CLI (`USART1`) | `PA9` TX / `PA10` RX | On-board **ST-LINK `CN8` VCP** (`115200 8N1`) |
+| Slave DMC Link (`USART3`) | `PD8` TX / `PD9` RX | Arduino **`D1` (TX) / `D0` (RX)** (`115200 8N1`) |
+| Status LEDs | `PH6` RED / `PH7` GREEN | Active-low (`LD6` / `LD7`) |
 
 ---
 
-## Documentation index
+## Complete Documentation Index
 
-| Document | Content |
+| Document | Description |
 |---|---|
-| [`OPERATION_MANUAL.md`](OPERATION_MANUAL.md) | **Operation Manual** — setup, Studio v1.4.0 guide, CLI commands, encryption, troubleshooting |
-| [`CHANGE_MANUAL.md`](CHANGE_MANUAL.md) | **Change Manual** — full delta from base IDEAL firmware to production-ported testbed |
-| [`CODE_EDIT_MANUAL.md`](CODE_EDIT_MANUAL.md) | **Code Edit Manual** — "Where Do I Edit...?" quick lookup + step-by-step developer recipes |
-| [`CHANGELOG.md`](CHANGELOG.md) | Chronological change log (`2026-08` through `2026-12-13`) |
-| [`ADC_Pin_Guide.md`](ADC_Pin_Guide.md) | STM32U585 pin-to-`ADC_CHANNEL_x` mapping & HAL ADC rules |
-| [`docs/PROTOCOL.md`](docs/PROTOCOL.md) | Frame formats (`0xAA 0x55`, `0xAA 0x57`, `0xA5`, `0x31/0x32`, AES-GCM v2) & CLI reference |
-| [`docs/CONNECTIONS.md`](docs/CONNECTIONS.md) | Complete bench wiring reference (`USART1`, `USART3`, `A0–A5`, power) |
-| [`docs/OPERATING_GUIDE.md`](docs/OPERATING_GUIDE.md) | Bench bring-up walkthrough (no hardware / pots / full harness) |
-| [`docs/CRYPTO.md`](docs/CRYPTO.md) | AES-256-GCM cryptography specification & HW/SW fallback design |
-| [`docs/CRYPTO_BENCH.md`](docs/CRYPTO_BENCH.md) | Step-by-step encryption bench test procedure |
-| [`docs/CALIBRATION.md`](docs/CALIBRATION.md) | Sensor calibration, scale/offset coefficients & flash persistence |
-| [`docs/CALCULATIONS.md`](docs/CALCULATIONS.md) | Timing, rate, resolution, CRC-16, and memory math |
-| [`docs/TESTING.md`](docs/TESTING.md) | Bench acceptance procedures |
-| [`docs/PROGRAM_EXPLANATION.md`](docs/PROGRAM_EXPLANATION.md) | Deep-dive architecture & RTOS data flow |
+| **[`USER_MANUAL.md`](USER_MANUAL.md)** | **Complete Beginner User Manual** — step-by-step setup, exact DMC wiring, GUI guide, link diagnostics, all CLI commands, troubleshooting |
+| [`OPERATION_MANUAL.md`](OPERATION_MANUAL.md) | Technical operation reference (AES-256-GCM crypto, telemetry packets, calibration) |
+| [`CODE_EDIT_MANUAL.md`](CODE_EDIT_MANUAL.md) | Code edit recipes (`main.c`, `app_freertos.c`, `adc_manager.c`, `slave_comm.c`) |
+| [`CHANGE_MANUAL.md`](CHANGE_MANUAL.md) | Porting changelog from legacy IDEAL base to EM04 feature parity |
+| [`CHANGELOG.md`](CHANGELOG.md) | Chronological version log |
+| [`docs/CONNECTIONS.md`](docs/CONNECTIONS.md) | Sensor divider circuits & `UM2839` hardware cautions |
+| [`docs/PROTOCOL.md`](docs/PROTOCOL.md) | Exact `0xAA 0x55`, `0xAA 0x57`, `0xA5`, and `v2` crypto frame byte layouts |
