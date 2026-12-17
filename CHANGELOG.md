@@ -7,6 +7,13 @@ Format: date + time in local time (UTC+05:30), author: development session.
 
 ---
 
+## [2026-12-17] — Fix `HAL_UART_STATE_BUSY_TX` Bitmask Bug on `USART3` Slave TX
+
+- **Fixed `Core/Src/slave_comm.c` (`line 290`):** `HAL_UART_GetState(&huart3) & HAL_UART_STATE_BUSY_TX` evaluated true even when `USART3` was idle (`HAL_UART_STATE_READY = 0x20`, `HAL_UART_STATE_BUSY_TX = 0x21`), blocking `SLAVE_SendState()`, `SLAVE_SendDualCmd()`, and `SLAVE_SendTunnelCmd()`. Updated to `while (huart3.gState != HAL_UART_STATE_READY)`.
+- **Verification:** `make -j8 all` (`Debug/`): **0 errors, 0 warnings** (`text=129980`, `data=696`, `bss=28712`).
+
+---
+
 ## [2026-12-15] — CLI Cleanup, Master↔Slave Diagnostics (`dmc diag`/`dmc ping`) & `MODE_DEMO` Slave Drive
 
 ### Changes

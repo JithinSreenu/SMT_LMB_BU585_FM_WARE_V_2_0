@@ -287,7 +287,7 @@ static void slave_send_bytes(const uint8_t *data, uint16_t len, uint8_t wait_if_
     if (len > sizeof(s_uart_tx)) len = sizeof(s_uart_tx);
 
     uint32_t t0 = HAL_GetTick();
-    while (HAL_UART_GetState(&huart3) & HAL_UART_STATE_BUSY_TX)
+    while (huart3.gState != HAL_UART_STATE_READY)
     {
         if (!wait_if_busy || (HAL_GetTick() - t0) > 15U) return;
     }
