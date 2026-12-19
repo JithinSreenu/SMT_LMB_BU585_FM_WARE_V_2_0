@@ -7,6 +7,13 @@ Format: date + time in local time (UTC+05:30), author: development session.
 
 ---
 
+## [2026-12-19] — `ADC1` Noise Rejection & Hardware Changes Doc
+
+- **`Core/Src/adc.c`:** Increased `SamplingTime` from `ADC_SAMPLETIME_12CYCLES` → `ADC_SAMPLETIME_36CYCLES` and added `4×` scan averaging in `ADC_ReadAll()` (~`288 µs` at `4 MHz` MSIK) to reduce UART/ground-bounce noise when Slave `TP304` connects to `D0` (`PD9`).
+- **`docs/HARDWARE_CHANGES_REQUIRED.md`:** Added bench & PCB revision hardware fix checklist (star ground, `220–330 Ω` damping resistor on `TP304 -> D0`, `1 kΩ + 1 µF` RC filters on `ESP32` DAC outputs, Slave `VREF+` fix).
+
+---
+
 ## [2026-12-17] — Fix `HAL_UART_STATE_BUSY_TX` Bitmask Bug on `USART3` Slave TX
 
 - **Fixed `Core/Src/slave_comm.c` (`line 290`):** `HAL_UART_GetState(&huart3) & HAL_UART_STATE_BUSY_TX` evaluated true even when `USART3` was idle (`HAL_UART_STATE_READY = 0x20`, `HAL_UART_STATE_BUSY_TX = 0x21`), blocking `SLAVE_SendState()`, `SLAVE_SendDualCmd()`, and `SLAVE_SendTunnelCmd()`. Updated to `while (huart3.gState != HAL_UART_STATE_READY)`.

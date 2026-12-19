@@ -1,4 +1,4 @@
-
+﻿
 /*
  * @author Jithin Sreenu
  */
@@ -80,7 +80,7 @@ void MX_ADC1_Init(void)
   */
   sConfig.Channel = ADC_CHANNEL_1;
   sConfig.Rank = ADC_REGULAR_RANK_1;
-  sConfig.SamplingTime = ADC_SAMPLETIME_12CYCLES;
+  sConfig.SamplingTime = ADC_SAMPLETIME_36CYCLES;
   sConfig.SingleDiff = ADC_SINGLE_ENDED;
   sConfig.OffsetNumber = ADC_OFFSET_NONE;
   sConfig.Offset = 0;
@@ -234,19 +234,24 @@ void HAL_ADC_MspDeInit(ADC_HandleTypeDef* hadc)
   */
 void ADC_ReadAll(uint16_t *values)
 {
-  HAL_ADC_Start(&hadc1);
+  /* 4x scan average rejects UART/ground-bounce spikes (~288 us @ 4 MHz MSIK). */
+  uint32_t acc[6] = {0};
+  for (uint8_t s = 0; s < 4U; s++)
+  {
+    HAL_ADC_Start(&hadc1);
+    for (uint8_t i = 0; i < 6; i++)
+    {
+      if (HAL_ADC_PollForConversion(&hadc1, 100) == HAL_OK)
+      {
+        acc[i] += (uint16_t)HAL_ADC_GetValue(&hadc1);
+      }
+    }
+    HAL_ADC_Stop(&hadc1);
+  }
   for (uint8_t i = 0; i < 6; i++)
   {
-    if (HAL_ADC_PollForConversion(&hadc1, 100) == HAL_OK)
-    {
-      values[i] = (uint16_t)HAL_ADC_GetValue(&hadc1);
-    }
-    else
-    {
-      values[i] = 0;
-    }
+    values[i] = (uint16_t)(acc[i] / 4U);
   }
-  HAL_ADC_Stop(&hadc1);
 }
 
 /**
